@@ -1,6 +1,6 @@
 <script setup>
 import axios from 'axios'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 const emit = defineEmits(['files-uploaded'])
 
@@ -11,9 +11,18 @@ const uploadProgress = ref({})
 const fileInput = ref(null)
 
 const allowedExtensions = ['.pdf', '.docx', '.txt', '.md']
+const fileKey = file => `${file.name}:${file.size}:${file.lastModified}`
+const progressEntries = computed(() =>
+	files.value.map(file => ({
+		key: fileKey(file),
+		name: file.name,
+		progress: uploadProgress.value[fileKey(file)] ?? 0,
+	}))
+)
 
 const handleDragOver = e => {
 	e.preventDefault()
+	if (isUploading.value) return
 	isDragging.value = true
 }
 
@@ -24,6 +33,7 @@ const handleDragLeave = () => {
 const handleDrop = e => {
 	e.preventDefault()
 	isDragging.value = false
+	if (isUploading.value) return
 
 	const droppedFiles = Array.from(e.dataTransfer.files)
 	addFiles(droppedFiles)
@@ -32,19 +42,36 @@ const handleDrop = e => {
 const handleFileSelect = e => {
 	const selectedFiles = Array.from(e.target.files)
 	addFiles(selectedFiles)
+	e.target.value = ''
 }
 
 const addFiles = newFiles => {
+	if (isUploading.value) return
+
+	const selectedFileKeys = new Set(files.value.map(fileKey))
 	const validFiles = newFiles.filter(file => {
-		const ext = '.' + file.name.split('.').pop().toLowerCase()
-		return allowedExtensions.includes(ext)
+		const ext = `.${file.name.split('.').pop()?.toLowerCase()}`
+		const key = fileKey(file)
+		if (!allowedExtensions.includes(ext) || selectedFileKeys.has(key)) {
+			return false
+		}
+		selectedFileKeys.add(key)
+		return true
 	})
 
 	files.value = [...files.value, ...validFiles]
 }
 
 const removeFile = index => {
-	files.value.splice(index, index + 1)
+	const [removedFile] = files.value.splice(index, 1)
+	if (removedFile) {
+		delete uploadProgress.value[fileKey(removedFile)]
+	}
+}
+
+const clearFiles = () => {
+	files.value = []
+	uploadProgress.value = {}
 }
 
 const formatFileSize = bytes => {
@@ -56,15 +83,13 @@ const formatFileSize = bytes => {
 }
 
 const uploadFiles = async () => {
-	if (files.value.length === 0) return
+	if (files.value.length === 0 || isUploading.value) return
 
 	isUploading.value = true
 	const uploadedFileData = []
 
 	// Initialize progress for all files
-	files.value.forEach(file => {
-		uploadProgress.value[file.name] = 0
-	})
+	uploadProgress.value = Object.fromEntries(files.value.map(file => [fileKey(file), 0]))
 
 	try {
 		// Use batch upload if multiple files, otherwise single upload
@@ -75,21 +100,19 @@ const uploadFiles = async () => {
 			})
 
 			const response = await axios.post('/api/upload-batch', formData, {
-				headers: {
-					'Content-Type': 'multipart/form-data',
-				},
 				onUploadProgress: progressEvent => {
+					if (!progressEvent.total) return
 					const percentCompleted = Math.round(
 						(progressEvent.loaded * 100) / progressEvent.total
 					)
 					// Update all files with same progress during upload
 					files.value.forEach(file => {
-						uploadProgress.value[file.name] = percentCompleted
+						uploadProgress.value[fileKey(file)] = percentCompleted
 					})
 				},
 			})
 
-			if (response.data.success && response.data.results) {
+			if (response.data.results) {
 				response.data.results.forEach(result => {
 					if (result.success) {
 						uploadedFileData.push({
@@ -98,9 +121,16 @@ const uploadFiles = async () => {
 							chunks: result.chunks_indexed || 0,
 							timestamp: new Date().toLocaleString(),
 						})
-						uploadProgress.value[result.filename] = 100
+						const file = files.value.find(file => file.name === result.filename)
+						if (file) uploadProgress.value[fileKey(file)] = 100
 					} else {
-						uploadProgress.value[result.filename] = -1
+						const file = files.value.find(file => file.name === result.filename)
+						if (file) uploadProgress.value[fileKey(file)] = -1
+					}
+				})
+				files.value.forEach(file => {
+					if (uploadProgress.value[fileKey(file)] !== 100) {
+						uploadProgress.value[fileKey(file)] = -1
 					}
 				})
 			}
@@ -111,14 +141,12 @@ const uploadFiles = async () => {
 			formData.append('file', file)
 
 			const response = await axios.post('/api/upload', formData, {
-				headers: {
-					'Content-Type': 'multipart/form-data',
-				},
 				onUploadProgress: progressEvent => {
+					if (!progressEvent.total) return
 					const percentCompleted = Math.round(
 						(progressEvent.loaded * 100) / progressEvent.total
 					)
-					uploadProgress.value[file.name] = percentCompleted
+					uploadProgress.value[fileKey(file)] = percentCompleted
 				},
 			})
 
@@ -129,14 +157,17 @@ const uploadFiles = async () => {
 					chunks: response.data.chunks_indexed || 0,
 					timestamp: new Date().toLocaleString(),
 				})
+				uploadProgress.value[fileKey(file)] = 100
+			} else {
+				uploadProgress.value[fileKey(file)] = -1
 			}
 		}
 	} catch (error) {
 		console.error('Failed to upload files:', error)
 		// Mark all files as failed
 		files.value.forEach(file => {
-			if (uploadProgress.value[file.name] !== 100) {
-				uploadProgress.value[file.name] = -1
+			if (uploadProgress.value[fileKey(file)] !== 100) {
+				uploadProgress.value[fileKey(file)] = -1
 			}
 		})
 	}
@@ -145,8 +176,7 @@ const uploadFiles = async () => {
 
 	// Reset
 	setTimeout(() => {
-		files.value = []
-		uploadProgress.value = {}
+		clearFiles()
 		isUploading.value = false
 		if (fileInput.value) {
 			fileInput.value.value = ''
@@ -155,6 +185,7 @@ const uploadFiles = async () => {
 }
 
 const openFilePicker = () => {
+	if (isUploading.value) return
 	fileInput.value?.click()
 }
 </script>
@@ -223,11 +254,11 @@ const openFilePicker = () => {
 						</svg>
 						{{ files.length }} file{{ files.length > 1 ? 's' : '' }} selected
 					</h4>
-					<button class="btn-clear" @click.stop="files = []">Clear all</button>
+					<button class="btn-clear" @click.stop="clearFiles">Clear all</button>
 				</div>
 
 				<div class="file-items">
-					<div v-for="(file, index) in files" :key="index" class="file-item">
+					<div v-for="(file, index) in files" :key="fileKey(file)" class="file-item">
 						<svg
 							class="file-item-icon"
 							viewBox="0 0 24 24"
@@ -260,7 +291,11 @@ const openFilePicker = () => {
 					</div>
 				</div>
 
-				<button class="btn-upload" @click.stop="uploadFiles">
+				<button
+					class="btn-upload"
+					:disabled="isUploading"
+					@click.stop="uploadFiles"
+				>
 					<svg
 						class="btn-icon"
 						viewBox="0 0 24 24"
@@ -283,21 +318,21 @@ const openFilePicker = () => {
 		<transition name="fade">
 			<div v-if="isUploading" class="upload-progress">
 				<div
-					v-for="(progress, fileName) in uploadProgress"
-					:key="fileName"
+					v-for="entry in progressEntries"
+					:key="entry.key"
 					class="progress-item"
 				>
 					<div class="progress-info">
-						<span class="progress-name">{{ fileName }}</span>
+						<span class="progress-name">{{ entry.name }}</span>
 						<span class="progress-percent">
-							{{ progress === -1 ? 'Failed' : progress + '%' }}
+							{{ entry.progress === -1 ? 'Failed' : entry.progress + '%' }}
 						</span>
 					</div>
 					<div class="progress-bar">
 						<div
 							class="progress-fill"
-							:class="{ error: progress === -1 }"
-							:style="{ width: progress === -1 ? '100%' : progress + '%' }"
+							:class="{ error: entry.progress === -1 }"
+							:style="{ width: entry.progress === -1 ? '100%' : entry.progress + '%' }"
 						></div>
 					</div>
 				</div>
@@ -525,6 +560,12 @@ const openFilePicker = () => {
 	background: var(--primary-dark);
 	transform: translateY(-2px);
 	box-shadow: 0 8px 20px rgba(16, 185, 129, 0.4);
+}
+
+.btn-upload:disabled {
+	cursor: not-allowed;
+	opacity: 0.7;
+	transform: none;
 }
 
 .btn-icon {

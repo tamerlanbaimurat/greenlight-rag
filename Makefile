@@ -18,8 +18,8 @@ help:
 	@echo "  make index FILE=/path/to/file   - Index a file"
 
 install:
-	pip install --upgrade pip
-	pip install -r requirements.txt
+	python -m pip install --upgrade pip
+	python -m pip install -r requirements-dev.txt
 
 setup:
 	@echo "🚀 Running complete setup..."
@@ -28,12 +28,12 @@ setup:
 
 start-db:
 	@echo "🐳 Starting Qdrant database..."
-	docker-compose up -d
+	docker compose up -d qdrant
 	@echo "✓ Qdrant started on localhost:6333"
 
 stop-db:
 	@echo "🛑 Stopping Qdrant database..."
-	docker-compose down
+	docker compose stop qdrant
 
 init:
 	@echo "🗄️  Initializing collection..."
@@ -61,7 +61,7 @@ index:
 	python -m src.cli index "$(FILE)"
 
 test:
-	pytest tests/ -v
+	python -m pytest tests/ -v
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
@@ -69,4 +69,3 @@ clean:
 	find . -type d -name "*.egg-info" -exec rm -rf {} +
 	rm -rf .pytest_cache
 	rm -rf dist build
-

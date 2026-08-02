@@ -2,6 +2,7 @@
 import axios from 'axios'
 import { computed, onMounted, ref } from 'vue'
 import FileUpload from './components/FileUpload.vue'
+import DocumentPreview from './components/DocumentPreview.vue'
 import SearchBar from './components/SearchBar.vue'
 import SearchResults from './components/SearchResults.vue'
 import StatusIndicator from './components/StatusIndicator.vue'
@@ -11,6 +12,7 @@ const isSearching = ref(false)
 const uploadedFiles = ref([])
 const activeTab = ref('upload')
 const isLoadingDocuments = ref(false)
+const previewedDocument = ref(null)
 
 const hasIndexedFiles = computed(() => uploadedFiles.value.length > 0)
 
@@ -27,23 +29,34 @@ const handleSearchEnd = () => {
 }
 
 const handleFilesUploaded = files => {
-	uploadedFiles.value = [...uploadedFiles.value, ...files]
+	const filesById = new Map(uploadedFiles.value.map(file => [file.id, file]))
+	files.forEach(file => filesById.set(file.id, file))
+	uploadedFiles.value = [...filesById.values()]
 }
 
 const switchTab = tab => {
 	activeTab.value = tab
 }
 
+const openPreview = document => {
+	if (document?.id) previewedDocument.value = document
+}
+
 const loadIndexedDocuments = async () => {
 	isLoadingDocuments.value = true
 	try {
-		const response = await axios.get('/api/documents')
+		const response = await axios.get('/api/documents', {
+			params: { limit: 500 },
+		})
 		if (response.data.success && response.data.documents) {
 			uploadedFiles.value = response.data.documents.map(doc => ({
 				id: doc.id,
-				name: doc.name,
-				chunks: 'N/A',
-				timestamp: new Date(doc.indexed_at * 1000).toLocaleString(),
+				name: doc.name || doc.filename || 'Unknown document',
+				mediaType: doc.media_type || doc.content_type,
+				chunks: doc.chunks ?? 0,
+				timestamp: doc.indexed_at
+					? new Date(doc.indexed_at * 1000).toLocaleString()
+					: 'Unknown time',
 			}))
 		}
 	} catch (error) {
@@ -183,6 +196,9 @@ onMounted(() => {
 										>{{ file.chunks }} chunks • {{ file.timestamp }}</span
 									>
 								</div>
+								<button class="preview-button" type="button" @click="openPreview(file)">
+									Preview
+								</button>
 								<span class="file-status">
 									<svg
 										class="check-icon"
@@ -246,11 +262,20 @@ onMounted(() => {
 							@search-start="handleSearchStart"
 							@search-end="handleSearchEnd"
 						/>
-						<SearchResults :results="searchResults" :is-loading="isSearching" />
+						<SearchResults
+							:results="searchResults"
+							:is-loading="isSearching"
+							@preview="openPreview"
+						/>
 					</div>
 				</div>
 			</div>
 		</main>
+		<DocumentPreview
+			v-if="previewedDocument"
+			:document="previewedDocument"
+			@close="previewedDocument = null"
+		/>
 
 		<!-- Footer -->
 		<footer class="footer">
@@ -439,6 +464,24 @@ onMounted(() => {
 	font-weight: 500;
 }
 
+.preview-button {
+	padding: 0.5rem 0.9rem;
+	border: 1px solid var(--primary-green);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--primary-green);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.preview-button:hover,
+.preview-button:focus-visible {
+	background: rgba(16, 185, 129, 0.12);
+	color: var(--primary-light);
+}
+
 .check-icon {
 	width: 16px;
 	height: 16px;
@@ -542,6 +585,10 @@ onMounted(() => {
 	.file-status {
 		width: 100%;
 		justify-content: center;
+	}
+
+	.preview-button {
+		width: 100%;
 	}
 }
 </style>

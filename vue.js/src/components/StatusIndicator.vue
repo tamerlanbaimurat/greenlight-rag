@@ -1,6 +1,6 @@
 <script setup>
 import axios from 'axios'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const status = ref('checking')
 const collectionInfo = ref(null)
@@ -16,10 +16,15 @@ const checkHealth = async () => {
 	}
 }
 
+let healthCheckInterval
+
 onMounted(() => {
 	checkHealth()
-	// Check health every 30 seconds
-	setInterval(checkHealth, 30000)
+	healthCheckInterval = window.setInterval(checkHealth, 30000)
+})
+
+onBeforeUnmount(() => {
+	window.clearInterval(healthCheckInterval)
 })
 
 const getStatusColor = () => {
@@ -62,7 +67,7 @@ const getStatusText = () => {
 				v-if="collectionInfo && status === 'healthy'"
 				class="status-details"
 			>
-				{{ collectionInfo.points_count }} documents
+				{{ collectionInfo.points_count }} vector chunks
 			</span>
 		</div>
 	</div>

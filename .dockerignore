@@ -5,6 +5,7 @@ __pycache__
 *.so
 .Python
 venv/
+.venv/
 env/
 ENV/
 build/
@@ -22,6 +23,9 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+.pytest_cache/
+.coverage
+coverage/
 
 # IDEs
 .vscode/
@@ -36,6 +40,9 @@ Thumbs.db
 
 # Project specific
 qdrant_storage/
+qdrant_storage_v2/
+data/
+document_storage/
 .env
 *.log
 test.txt
@@ -47,4 +54,3 @@ vue.js/dist
 # Git
 .git/
 .gitignore
-

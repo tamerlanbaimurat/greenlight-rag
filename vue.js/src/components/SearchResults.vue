@@ -12,6 +12,8 @@ const props = defineProps({
 	},
 })
 
+const emit = defineEmits(['preview'])
+
 const hasResults = computed(() => props.results.length > 0)
 
 const getScoreColor = score => {
@@ -38,8 +40,11 @@ const formatMetadata = metadata => {
 	if (!metadata || typeof metadata !== 'object') return []
 
 	const entries = []
-	if (metadata.file_path) {
-		const fileName = metadata.file_path.split('/').pop()
+	const fileName =
+		metadata.filename ||
+		metadata.source_name ||
+		metadata.file_path?.split('/').pop()
+	if (fileName) {
 		entries.push({ label: 'File', value: fileName })
 	}
 	if (metadata.chunk_index !== undefined) {
@@ -50,6 +55,18 @@ const formatMetadata = metadata => {
 	}
 
 	return entries
+}
+
+const getPreviewDocument = result => {
+	const metadata = result.metadata || {}
+	const id = metadata.document_id || result.document_id
+	if (!id) return null
+
+	return {
+		id,
+		name: metadata.filename || metadata.source_name || metadata.file_path?.split('/').pop(),
+		mediaType: metadata.media_type || metadata.content_type,
+	}
 }
 </script>
 
@@ -143,6 +160,14 @@ const formatMetadata = metadata => {
 					<div class="result-content">
 						<p class="result-text">{{ highlightText(result.text) }}</p>
 					</div>
+					<button
+						v-if="getPreviewDocument(result)"
+						class="preview-button"
+						type="button"
+						@click="emit('preview', getPreviewDocument(result))"
+					>
+						Preview document
+					</button>
 
 					<!-- Result Metadata -->
 					<div
@@ -335,6 +360,25 @@ const formatMetadata = metadata => {
 
 .result-content {
 	margin-bottom: 1rem;
+}
+
+.preview-button {
+	margin: 0 0 1rem;
+	padding: 0.5rem 0.9rem;
+	border: 1px solid var(--primary-green);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--primary-green);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.preview-button:hover,
+.preview-button:focus-visible {
+	background: rgba(16, 185, 129, 0.12);
+	color: var(--primary-light);
 }
 
 .result-text {

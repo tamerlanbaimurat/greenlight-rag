@@ -23,28 +23,25 @@ if ! docker info > /dev/null 2>&1; then
 fi
 
 echo -e "${BLUE}📦 Starting Qdrant vector database...${NC}"
-docker-compose up -d qdrant
+docker compose up -d qdrant
 
 # Wait for Qdrant to be ready
 echo -e "${BLUE}⏳ Waiting for Qdrant to be ready...${NC}"
 sleep 3
 
 # Check if virtual environment exists
-if [ ! -d "venv" ]; then
+if [ ! -d ".venv" ]; then
     echo -e "${BLUE}🐍 Creating Python virtual environment...${NC}"
-    python3 -m venv venv
+    python3 -m venv .venv
 fi
 
 # Activate virtual environment
 echo -e "${BLUE}🔌 Activating virtual environment...${NC}"
-source venv/bin/activate
+source .venv/bin/activate
 
-# Install Python dependencies if needed
-if [ ! -f "venv/installed" ]; then
-    echo -e "${BLUE}📥 Installing Python dependencies...${NC}"
-    pip install -r requirements.txt
-    touch venv/installed
-fi
+# Keep the environment synchronized with the pinned requirements.
+echo -e "${BLUE}📥 Checking Python dependencies...${NC}"
+python -m pip install -r requirements-dev.txt
 
 # Initialize collection if needed
 echo -e "${BLUE}🔧 Checking collection...${NC}"
@@ -63,7 +60,7 @@ sleep 3
 if [ ! -d "vue.js/node_modules" ]; then
     echo -e "${BLUE}📦 Installing frontend dependencies...${NC}"
     cd vue.js
-    npm install
+    npm ci
     cd ..
 fi
 
@@ -88,8 +85,7 @@ echo -e "${YELLOW}Press Ctrl+C to stop all services${NC}"
 echo ""
 
 # Wait for user interrupt
-trap "echo -e '\n${BLUE}🛑 Stopping services...${NC}'; kill $API_PID $FRONTEND_PID 2>/dev/null; docker-compose stop qdrant; echo -e '${GREEN}✅ All services stopped${NC}'; exit 0" INT
+trap "echo -e '\n${BLUE}🛑 Stopping services...${NC}'; kill $API_PID $FRONTEND_PID 2>/dev/null; docker compose stop qdrant; echo -e '${GREEN}✅ All services stopped${NC}'; exit 0" INT
 
 # Keep script running
 wait
-

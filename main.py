@@ -7,15 +7,14 @@ from src.config import get_settings
 def main():
     """Run the FastAPI application."""
     settings = get_settings()
-    
+
     uvicorn.run(
         "src.api:app",
         host=settings.api_host,
         port=settings.api_port,
-        reload=True,
+        reload=settings.api_reload,
     )
 
 
 if __name__ == "__main__":
     main()
-

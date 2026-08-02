@@ -54,7 +54,9 @@ vue.js/dist/
 models/
 .cache/
 qdrant_storage/
+qdrant_storage_v2/
 data/
+document_storage/
 
 # Logs
 *.log
@@ -63,4 +65,3 @@ logs/
 # OS artifacts
 .DS_Store
 Thumbs.db
-
